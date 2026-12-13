@@ -1,0 +1,52 @@
+name: macOS package
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'air_desk/lib/**'
+      - 'air_desk/macos/**'
+      - 'air_desk/pubspec.*'
+      - '.github/workflows/macos.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.44.8 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build desktop application
+        working-directory: air_desk
+        run: |
+          flutter config --no-analytics
+          flutter pub get
+          flutter analyze --no-pub lib
+          flutter build macos --release --no-pub
+      - name: Create disk image
+        run: |
+          app=air_desk/build/macos/Build/Products/Release/airdesk.app
+          test -x "$app/Contents/MacOS/airdesk"
+          lipo -archs "$app/Contents/MacOS/airdesk"
+          codesign --verify --deep --strict "$app"
+          mkdir package
+          ditto "$app" package/airdesk.app
+          ln -s /Applications package/Applications
+          cp CALIBRATION.md AIRNODE.md package/
+          mkdir package/tools
+          cp tools/calibrate.html package/tools/
+          hdiutil create -volname AirDesk -srcfolder package -format UDZO AirDesk-macOS.dmg
+          hdiutil verify AirDesk-macOS.dmg
+          shasum -a 256 AirDesk-macOS.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirDesk-macOS
+          path: AirDesk-macOS.dmg
+          if-no-files-found: error
+          compression-level: 0

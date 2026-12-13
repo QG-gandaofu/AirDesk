@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>清气 · 温湿度对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4fb;color:#252231;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1080px;margin:auto;padding:30px 24px 64px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{font-weight:700;color:#59418c}.mark{display:inline-block;padding:5px 12px;border-radius:20px;background:#e8ddff;margin-right:10px}h1{font-size:32px;line-height:1.2;margin:22px 0 10px}h2{font-size:20px;margin:0 0 8px}p{margin:6px 0 14px;color:#565165}section{border-radius:28px;padding:22px 24px;background:white;margin-top:18px}.sample{background:#eae3fc}.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.tile{background:#fff;border-radius:20px;padding:16px 20px}small,.note{font-size:13px;color:#60586f}strong{color:#5c42a3}b{font-size:23px;font-variant-numeric:tabular-nums}svg{display:block;width:100%;height:auto;max-height:124px}label{display:block;font-weight:600;font-size:14px}select,input,button,.open{font:inherit;background:#f2eff8;border:1px solid transparent;padding:11px 14px;border-radius:14px;color:inherit;width:100%;margin:5px 0 9px;min-width:0}button,.open{background:#6447ae;color:white;cursor:pointer;width:auto;font-weight:600;padding:11px 20px;border-radius:40px}button:disabled{opacity:.48;cursor:default}.lite{background:#eee9f8;color:#593b95}.grid{display:grid;gap:10px;grid-template-columns:1.3fr repeat(3,1fr);margin-top:8px}#status,#result{padding:12px 15px;background:#f5f2fa;border-radius:14px;margin:6px 0 12px}#result{color:#186247;background:#ddf6ea}#status.err{background:#ffe5df;color:#882f22}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}th,td{border-bottom:1px solid #eeeaf3;padding:9px;text-align:right}th:first-child,td:first-child{text-align:left}th{font-size:13px;color:#595367}summary{cursor:pointer;font-weight:600}details{margin-top:14px}button:focus-visible,.open:focus-within{outline:2px solid #a581ee;outline-offset:3px}
+@media(max-width:740px){main{padding:20px 12px}section{padding:18px}.cols{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}b{font-size:20px}h1{font-size:27px}}@media print{button,.open{display:none}section{break-inside:avoid}}
+</style>
+<main>
+<header><span><span class="mark">清气</span>AirDesk / BRY88AB151K</span><small>本地计算 · 不联网 · 不写设备</small></header>
+<h1>板内温升与室温对照</h1>
+<p>此工具仅供复核历史 CSV。日常校准请使用 <a href="calibrate.html">串口校准页</a>。</p>
+<section class="sample"><h2>这台主板的首次升温记录</h2>
+<p>未接 OLED，Wi-Fi 与蓝牙关闭。下图是同一次启动的 5 个串口采样点，横轴为上电秒数。</p>
+<div class="cols"><div class="tile">板内温度　<b>20.5 → 24.8 °C</b><div id="temp"></div></div>
+<div class="tile">相对湿度　<b>38.9 → 32.1 %</b><div id="hum"></div></div></div>
+<p style="margin:12px 0 0">305 → 520 秒，水汽分压约 10.06 → 10.05 hPa。<strong>4.3 °C 是上电后的读数变化，不能直接作为补偿值。</strong></p></section>
+<section><div class="line"><h2>导入稳态读数</h2><button id="open">选择 AirDesk CSV</button><input type="file" accept=".csv,text/csv" id="file" hidden></div>
+<p>使用未经校准的 CSV。日常导出值已含主板修正，请勿重复计算。参考仪表放在进气口旁同高度，避开出风、阳光和板面。先让设备稳定至少 20 分钟，再取末尾 10 分钟的参考中位数。若仍有漂移则继续等。</p>
+<div id="status" role="status">等待读取实机数据。请确认最后 30 分钟内没有切换模式或移动设备。</div>
+<div class="grid">
+<label>实际运行模式<select id="mode"><option>离线</option><option>BLE 广播</option><option>Wi-Fi 已连接</option><option>Wi-Fi + MQTT</option><option>Wi-Fi + BLE</option><option>Wi-Fi + MQTT + BLE</option><option>配网热点</option><option>热点 + BLE</option></select></label>
+<label>已用偏移 °C<input type="number" step="0.1" min="-10" max="15" id="prior" value="0"></label>
+<label>参考温度 °C<input type="number" step="0.1" id="ambient" placeholder="必填"></label>
+<label>参考湿度 %RH<input type="number" step="0.1" id="rh" placeholder="可不填"></label>
+</div>
+<div class="line"><span>OLED 已连接</span><button id="add" disabled>计算并加入对照表</button></div>
+<div id="result" role="status" hidden></div>
+<small>模式需手选。用蓝牙接收时，若 Wi-Fi 也在运行，请选包含两者的模式。MQTT 保持发布时也请单独标记。已用偏移保持 0，仅分析旧固定温差记录时需要更改。湿度残差为温差修正后读数减参考值，正号表示偏高。</small></section>
+<section><div class="line"><h2>本次对照</h2><button id="print" class="lite">打印 / 存为 PDF</button></div>
+<div style="overflow:auto"><table><thead><tr><th>运行模式</th><th>模块 °C</th><th>参考 °C</th><th>建议总偏移 °C</th><th>修正后 %RH</th><th>残差（百分点）</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note" id="empty">尚无对照。建议每种状态重复测两次，交替测试顺序，避免把室温变化算作无线发热。</p>
+<details><summary>如何判断结果</summary><p>温差采用板内温度中位数减同期参考温度，再加已用偏移，取到 0.1 °C。温度偏高时总偏移通常为正。按未设置湿度倍率时的公式修正湿度，假设两处水汽分压相同。已在固件截断到 100% 的湿度无法完整还原。</p>
+<p>页面选取最后一个连续开机段。要求末 10 分钟至少 100 个温湿度样本、前后两分钟温度中位数差不超过 0.2 °C、中位绝对偏差不超过 0.2 °C。以上为本工具的筛选条件，不能代替参考仪表或厂商精度指标。开机、刚切换模式、刚结束配网时不套用稳态结果。</p></details>
+</section></main>
+<script id="math">
+'use strict';
+const median=a=>{const v=[...a].sort((x,y)=>x-y),i=v.length>>1;return v.length%2?v[i]:(v[i-1]+v[i])/2;};
+const pressure=t=>6.1078*Math.exp(17.27*t/(237.3+t));
+function correct(t,h,bias){
+  const raw=pressure(t)*h/100, corrected=t-bias;
+  return {temp:corrected,rh:Math.min(100,100*raw/pressure(corrected)),vapor:raw};
+}
+function numeric(s,min,max){
+  if(typeof s!=='string'||!/^[-+]?\d+(?:\.\d+)?$/.test(s.trim())||!Number.isFinite(Number(s))||+s<min||+s>max)throw Error('请检查输入的数字范围。');
+  return +s;
+}
+// AirDesk exports a fixed schema of unquoted numeric fields with an ISO time offset.
+function parseCsv(text){
+  const rows=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+  if(rows.shift()!=='device,local_time,uptime_s,model,co2_ppm,pm25_ug_m3,pm10_ug_m3,tvoc_ppb,temp_C,rh_pct')throw Error('请选择 AirDesk 导出的原始 CSV。');
+  let device='',last,run=[];
+  for(const row of rows){
+    if(!row.trim())continue;
+    const cells=row.split(','),[id,when,uptime,,,,,,temp,rh]=cells;
+    if(cells.length!==10||!/^[A-F0-9]{8}$/.test(id)||device&&device!==id)throw Error('请使用同一台实机的记录，演示数据或混合数据不能用于校准。');
+    const ts=Date.parse(when)/1000,sec=numeric(uptime,0,4294967295);
+    if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(when)||!Number.isInteger(sec)||!Number.isFinite(ts)||last&&ts<=last.ts)throw Error('时间戳或上电秒数异常，请使用未改动的 CSV。');
+    device=id;
+    // A serial bridge may serve the previous AIR1 frame twice near a poll boundary.
+    if(last&&sec===last.sec&&ts-last.ts<=7)continue;
+    if(last&&(sec<=last.sec||ts-last.ts>30||Math.abs((ts-last.ts)-(sec-last.sec))>10)) run=[];
+    last={ts,sec};
+    if(temp===''||rh==='') continue;
+    run.push({ts,sec,t:numeric(temp,-55,135),h:numeric(rh,0,100)});
+  }
+  if(!run.length||last.ts-run.at(-1).ts>15)throw Error('最后一段缺少有效的温湿度读数。');
+  const end=run.at(-1),tail=run.filter(p=>p.ts>=end.ts-600);
+  const first=tail[0],span=end.ts-first.ts;
+  if(end.sec<1800||first.sec<1200||span<590||tail.length<100||tail.some((p,i)=>i>0&&p.ts-tail[i-1].ts>20))
+    throw Error('需要预热至少 20 分钟，再连续采集 10 分钟。最后一段未满足时长、连续性或至少 100 个有效样本的要求。');
+  const times=(a,b)=>tail.filter(p=>p.ts-end.ts>=a&&p.ts-end.ts<=b).map(p=>p.t);
+  const drift=median(times(-120,0))-median(times(-600,-480));
+  const t=median(tail.map(p=>p.t)),h=median(tail.map(p=>p.h));
+  const spread=median(tail.map(p=>Math.abs(p.t-t)));
+  if(Math.abs(drift)>0.20001||spread>0.20001)
+    throw Error('温度尚未稳定。前后两分钟的中位数差为 '+drift.toFixed(2)+' °C，温度中位绝对偏差为 '+spread.toFixed(2)+' °C。请延长记录并检查室内环境。');
+  return {device,tail,t,h,drift,spread,first,end};
+}
+function estimate(data,ref,refH,applied){
+  if(!Number.isFinite(ref)||ref< -40||ref>125||!Number.isFinite(applied)||applied< -10||applied>15||
+      refH!=null&&(!Number.isFinite(refH)||refH<0||refH>100))throw Error('请检查参考读数与已用偏移。');
+  const target=applied+data.t-ref;
+  if(!Number.isFinite(target)||target < -10||target>15)throw Error('结果超出固件允许的 −10 至 15 °C 范围，请检查参考值。');
+  const tempOffset=Math.sign(target)*Math.round(Math.abs(target)*10+1e-9)/10;
+  const corrected=median(data.tail.map(p=>correct(p.t,p.h,tempOffset-applied).rh));
+  return {tempOffset,corrected,residual:refH==null?null:corrected-refH};
+}
+</script>
+<script>
+const el=id=>document.getElementById(id);
+function plot(id,y,color){
+ const xs=[5,20,180,305,520],lo=Math.min(...y),hi=Math.max(...y);
+ const pts=y.map((v,i)=>[18+(xs[i]-5)/515*365,78-62*(v-lo)/(hi-lo)]);
+ el(id).innerHTML='<svg viewBox="0 0 404 110" aria-label="上电后曲线">'+[16,47,78].map(h=>'<path d="M18 '+h+' H383" stroke="#eeeaf5"/>').join('')+'<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="3"/>'+pts.map(([x,h],i)=>'<circle fill="'+color+'" cx="'+x+'" cy="'+h+'" r="4"><title>'+xs[i]+'s · '+y[i]+'</title></circle>'+(i===1?'':'<text x="'+x+'" y="101" text-anchor="middle" font-size="12" fill="#665e75">'+xs[i]+'s</text>')).join('')+'</svg>';
+}
+plot('temp',[20.5,21.3,23.8,24.2,24.8],'#6948bc');
+plot('hum',[38.9,38.2,33.7,33.3,32.1],'#0c887a');
+let data=null,device=null,currentRow=null,summaryText='';
+function report(info,err=false){el('status').textContent=info;el('status').className=err?'err':'';}
+function resetResult(){
+ el('result').hidden=true;
+ if(data){el('add').disabled=false;report(summaryText);}
+}
+document.querySelectorAll('input,select').forEach(x=>x.addEventListener('input',resetResult));
+el('print').onclick=()=>window.print();
+el('open').onclick=()=>el('file').click();
+el('file').onchange=async()=>{
+ const f=el('file').files[0];if(!f)return;
+ data=null;el('add').disabled=true;el('open').disabled=true;resetResult();
+ el('ambient').value='';el('rh').value='';
+ try{
+  if(f.size>32*1024*1024)throw Error('文件太大，请保留表头和最后一次完整测量。');
+  const d=parseCsv(await f.text());
+  if(device&&device!==d.device)throw Error('设备编号与当前对照表不同，请另开页面。');
+  data=d;currentRow=null;el('add').textContent='计算并加入对照表';el('add').disabled=false;
+  summaryText=d.device+' · '+new Date(d.first.ts*1000).toLocaleString()+' — '+new Date(d.end.ts*1000).toLocaleTimeString()+' · '+d.tail.length+' 帧 · '+d.t.toFixed(1)+' °C / '+d.h.toFixed(1)+' %RH · 前后温差 '+d.drift.toFixed(2)+' °C';
+  report(summaryText);
+ }catch(e){report(e.message,true);}
+ finally{el('file').value='';el('open').disabled=false;}
+};
+el('add').onclick=()=>{
+ if(!data)return;
+ try{
+  if(!el('ambient').value)throw Error('请填写同一时段的参考温度。');
+  const ref=numeric(el('ambient').value,-40,125);
+  const refH=el('rh').value===''?null:numeric(el('rh').value,0,100);
+  const ans=estimate(data,ref,refH,numeric(el('prior').value,-10,15));
+  const row=currentRow??el('rows').insertRow();
+  row.replaceChildren();currentRow=row;device=data.device;report(summaryText);
+  const label=el('mode').value;
+  for(const v of [label,data.t.toFixed(1),ref.toFixed(1),ans.tempOffset.toFixed(1),ans.corrected.toFixed(1),ans.residual===null?'—':ans.residual.toFixed(1)])row.insertCell().textContent=v;
+  const line=document.createElement('div');line.className='note';line.textContent=device+' · '+new Date(data.end.ts*1000).toLocaleString();row.cells[0].append(line);
+  const del=document.createElement('button');del.textContent='移除';del.className='lite';row.insertCell().append(del);
+  del.onclick=()=>{
+    row.remove();
+    if(el('rows').rows.length===0){device=null;el('empty').hidden=false;}
+    if(row===currentRow){currentRow=null;el('add').textContent='计算并加入对照表';resetResult();}
+  };
+  el('empty').hidden=true;
+  el('result').textContent=label+' · 该稳态下建议总温差 °C 为 '+ans.tempOffset.toFixed(1)+'，请先做第二轮对照。';
+  el('result').hidden=false;
+  el('add').textContent='更新这组对照';el('add').disabled=true;
+ }catch(e){report(e.message,true);}
+};
+</script></html>

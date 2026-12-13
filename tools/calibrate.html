@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>清气 · 温湿度校准</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:#f5f3fa;color:#262233;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:850px;padding:28px 20px 48px;margin:auto}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{color:#5b439a;font-weight:650}
+.brand{display:flex;align-items:center;gap:12px}
+svg{padding:8px;border-radius:17px;background:#e4dbff}
+h1{font-size:30px;margin:22px 0 4px;letter-spacing:-.6px}
+h2{font-size:19px;margin:0 0 10px}
+p{color:#625b72;margin:5px 0 12px}
+section{border-radius:26px;margin-top:16px;padding:22px 24px;background:white}
+.hero{background:#eae3ff;color:#372363}
+.grid{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.tile{padding:14px 18px;background:#ffffffc9;border-radius:18px}
+b{display:block;font-size:30px;font-variant-numeric:tabular-nums}
+small,.note{font-size:13px;color:#685f79}
+.tag{padding:5px 12px;border-radius:18px;background:white;font-size:13px}
+button,input{font:inherit;padding:11px 17px;border:0}
+button{background:#6447ab;color:white;border-radius:50px;font-weight:600;cursor:pointer}
+.secondary{background:#eee8f9;color:#55368c}button:disabled{cursor:default;opacity:.45}
+label{display:block;font-weight:600}input{border-radius:14px;background:#f2f0f8;width:100%;min-width:0;margin:6px 0 12px}
+input:disabled{opacity:.65}
+#msg{background:#e2f5ea;color:#175c40;border-radius:16px;padding:12px 16px;margin-top:15px}
+#msg.err{color:#8a2a23;background:#ffe6df}
+dl{display:grid;grid-template-columns:repeat(3,1fr);margin:10px 0;gap:8px}dt{font-size:13px;color:#685f79}
+dd{margin:3px 0;font-size:19px;font-weight:600}details{margin-top:14px}summary{cursor:pointer;font-weight:600}
+#phase{font-weight:650}#instructions{margin-bottom:16px}
+@media(max-width:570px){main{padding:15px 12px}section{padding:16px}h1{font-size:26px}.grid{gap:6px}.tile{padding:10px}b{font-size:23px}dl{grid-template-columns:1fr 1fr}input{padding:10px}label{font-size:14px}}
+</style>
+<main>
+<header><div class="brand"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h9a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M5 16h9a3 3 0 1 1-3 3"/></svg>清气 · BRY88AB151K</div>
+<button id="connect">连接串口</button></header>
+<h1>温湿度校准</h1>
+<p>让主板在常用模式下运行，参考温度计放在进气口旁。等主板提示稳定后，再填写参考读数。</p>
+<section class="hero">
+<div class="line"><h2 id="device">等待连接</h2><span id="badge" class="tag">本地串口 · 115200</span></div>
+<div class="grid">
+<div class="tile"><small id="tLabel">板内温度</small><b id="t">— °C</b></div>
+<div class="tile"><small id="hLabel">板内相对湿度</small><b id="h">— %RH</b></div>
+</div>
+<div style="margin-top:15px" id="phase" aria-live="polite">请关闭串口监视器和串口转接工具，再选择 DAPLink 的串口。</div>
+</section>
+<div id="msg" role="status" hidden></div>
+<section>
+<div class="line"><h2 id="task">通用校准</h2><button class="secondary" id="stop" hidden>取消采样</button></div>
+<p id="instructions">主板自动采样并判断稳定性。保存后，即使拔掉电脑、断电重启，OLED 也会使用校准结果。</p>
+<button id="start" disabled>开始采样</button>
+<form id="reference" hidden>
+<div class="grid">
+<label>参考温度 °C<input type="number" id="temp" inputmode="decimal" min="-40" max="85" step="any" required placeholder="例如 23.15"></label>
+<label>参考湿度 %RH<input type="number" id="rh" inputmode="decimal" min="0.1" max="100" step="any" placeholder="选填"></label>
+</div>
+<div class="line"><small id="humidityNote"></small><button id="submit">提交参考值并保存</button></div>
+</form>
+</section>
+<section>
+<h2>板上已保存的参数</h2>
+<small id="home">连接后读取</small>
+<dl>
+<div><dt>通用温差</dt><dd id="base">—</dd></div>
+<div><dt>当前模式附加温差</dt><dd id="delta">—</dd></div>
+<div><dt>湿度倍率</dt><dd id="gain">—</dd></div>
+</dl>
+<small>温差为正，表示板内更热。没有湿度倍率时，按温差估算相对湿度。</small>
+<details><summary>怎样测量和补测</summary>
+<p>先选好主板的日常运行模式。使用桌面 Chrome 或 Edge 打开本地文件，直接连接主板调试串口。网页仅在你点击连接后才请求串口权限。无需进入 BOOT。</p>
+<p>当前模式需运行至少 20 分钟，点击开始后至少连续采样 5 分钟，两者可以重叠。期间保持室温稳定，避免触碰、移动、阳光直射和呼气。切换模式或超时会结束本次采样。</p>
+<p>PT100 通过读数仪表或其他开发板测量空气温度。没有可靠的空气湿度计时，湿度留空。仅在常用模式下做通用校准。切换到其他模式重复测量时，默认只补测该模式的温差。</p>
+</details>
+</section>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const modes=['配置热点开启中','仅 OLED','BLE 广播','Wi-Fi','Wi-Fi + BLE','Wi-Fi + MQTT','Wi-Fi + MQTT + BLE'];
+const errors={mode:'请先选择稳定的运行模式，首次校准请在常用模式下进行。',unstable:'读数尚未稳定，请等待新提示。',format:'输入格式有误，请重新填写。',temp:'请检查参考温度。',rh:'请核对参考湿度，没有湿度计请留空。',rh_unstable:'湿度仍在波动，可留空只校准温度。',range:'偏差超出合理范围，请核对读数、单位和仪表位置。',flash:'主板保存失败。旧值仍在使用，请检查主板设置并重试。'};
+const tenth=n=>(n/10).toFixed(1);
+const signed=n=>(n>0?'+':'')+tenth(n);
+let port,reader,timer,reading,info,last=0,busy=false,closing=false;
+function message(text='',bad=false){
+ el('msg').hidden=!text;el('msg').textContent=text;el('msg').className=bad?'err':'';
+}
+function parse(line){
+ const p=line.split(',');
+ if(p.length!==12||p[0]!=='CAL'||!/^[A-F0-9]{8}$/.test(p[1])||!['idle','sampling','ready'].includes(p[3]))return;
+ if(p.slice(2).some((v,i)=>i!==1&&!/^-?\d{1,6}$/.test(v)))return;
+ const [mode,,wait,t,h,ok,home,base,gain,delta]=p.slice(2).map(Number);
+ if(!modes[mode]||!modes[home]||wait<0||wait>1200||h<0||h>1000||t>1250||(t< -400&&t!==-999)||![0,1].includes(ok))return;
+ return {id:p[1],phase:p[3],mode,wait,t,h,ok,home,base,gain,delta};
+}
+function show(s){
+ const ready=s?.phase==='ready',sampling=s?.phase==='sampling',extra=s?.mode&&s.home>0&&s.home!==s.mode;
+ if(!ready||info?.mode!==s?.mode||info?.id!==s?.id)el('reference').reset();
+ info=s;
+ el('start').hidden=ready||sampling;
+ el('stop').hidden=!ready&&!sampling;
+ el('start').disabled=!s?.mode||busy;
+ el('submit').disabled=busy;
+ el('reference').hidden=!ready;
+ el('device').textContent=s?modes[s.mode]:'等待连接';
+ el('badge').textContent=s?'设备 '+s.id:'本地串口 · 115200';
+ el('tLabel').textContent=ready?'板内温度 · 5 分钟中位数':'板内温度';
+ el('hLabel').textContent=ready?'板内相对湿度 · 5 分钟中位数':'板内相对湿度';
+ const valid=s&&s.t!==-999;
+ el('t').textContent=(valid?tenth(s.t):'—')+' °C';
+ el('h').textContent=(valid?tenth(s.h):'—')+' %RH';
+ el('phase').textContent=!s?'等待综合固件响应。请确认串口空闲且主板已正常启动。':
+ !s.mode?'请等待配置热点关闭，开机约 1 分钟。':ready?'温度已稳定。请现在读取旁边的参考仪表。':
+ sampling?(!valid?'未取得温湿度读数，正在等待传感器。':s.wait?'正在预热和采样，最早还需 '+Math.ceil(s.wait/60)+' 分钟。':'温度仍有波动，继续采样中。'):'点击开始采样。当前模式需运行满 20 分钟，其中至少连续采样 5 分钟。';
+ el('task').textContent=extra&&s.mode?'补测当前模式温差':'通用校准';
+ el('instructions').textContent=!s?'正常启动主板，再连接串口。校准参数保存在主板上。':extra?'只更新当前模式相对常用模式的温差，保留通用温差和湿度倍率。':'首次保存会将当前模式设为常用模式。以后可在此模式重新校准。';
+ el('home').textContent=!s?'连接后读取':s.home?'常用模式 · '+modes[s.home]:'尚未校准';
+ el('base').textContent=s?.home?signed(s.base)+' °C':'—';
+ el('delta').textContent=s?.home&&s.mode?signed(s.delta)+' °C':'—';
+ el('gain').textContent=!s?'—':s.gain===-32768?'随温差估算':'×'+(s.gain/1000).toFixed(3);
+ el('rh').disabled=extra||!s?.ok;
+ if(el('rh').disabled)el('rh').value='';
+ el('humidityNote').textContent=extra?'补测只需参考温度。':s?.ok?'没有湿度计请留空，保留原设置。':'湿度仍有波动，本次只校温度。';
+}
+function handle(line){
+ const s=parse(line);
+ if(s){
+   if(!info)message();
+   if(info&&info.phase!=='idle'&&s.phase==='idle'&&!busy&&el('msg').hidden)message('本次采样已结束，未更改参数。',true);
+   last=Date.now();busy=false;show(s);return;
+ }
+ if(line.startsWith('CAL_ERR,'))message(errors[line.split(',')[1]]||'提交失败，请重新核对。',true);
+ if(line==='CAL_OK,saved')message('主板已确认保存。OLED 将在下一次采样后显示修正值。');
+ if(line==='CAL_OK,stopped')message('已取消，保留原参数。');
+ if(line==='CAL_OK,started')message();
+}
+async function send(command){
+ if(!port?.writable||port.writable.locked)return;
+ const writer=port.writable.getWriter();
+ try{await writer.write(new TextEncoder().encode(command+'\n'));}
+ catch{message('串口写入失败，请检查接线。',true);}
+ finally{writer.releaseLock();}
+}
+async function action(cmd){
+ if(busy||!info||Date.now()-last>8000)return;
+ busy=true;el('submit').disabled=el('start').disabled=true;message();await send(cmd);
+}
+async function listen(){
+ let buf='';const decoder=new TextDecoder();
+ try{
+   while(true){
+     const {value,done}=await reader.read();if(done)break;
+     buf+=decoder.decode(value,{stream:true});
+     const parts=buf.split('\n');buf=parts.pop();
+     if(buf.length>512)buf='';
+     for(const line of parts)handle(line.trim());
+   }
+ }catch{if(!closing)message('串口已断开，请检查连接。',true);}
+ finally{reader.releaseLock();if(!closing)setTimeout(disconnect,0);}
+}
+async function disconnect(){
+ if(closing)return;
+ closing=true;clearInterval(timer);
+ try{await reader?.cancel();}catch{}
+ await reading;
+ try{await port?.close();}catch{}
+ port=reader=reading=null;busy=false;closing=false;show(null);
+ el('connect').textContent='连接串口';el('phase').textContent='已断开。未提交的参考值不会写入主板。';
+}
+el('connect').onclick=async()=>{
+ if(port){await disconnect();return;}
+ if(!navigator.serial){message('请使用支持 Web Serial 的桌面 Chrome 或 Edge 打开本地文件。',true);return;}
+ el('connect').disabled=true;
+ try{
+    message();port=await navigator.serial.requestPort();
+    await port.open({baudRate:115200,flowControl:'none'});
+    reader=port.readable.getReader();reading=listen();last=Date.now();
+    el('connect').textContent='断开串口';show(null);
+    timer=setInterval(()=>{
+      if(Date.now()-last>8000){show(null);busy=false;message('没有收到主板响应。请核对固件、串口及 TX/RX 双向接线。',true);}
+      send('CAL ?');
+    },2500);
+    await send('CAL ?');
+ }catch(e){await disconnect();if(e.name!=='NotFoundError')message('无法打开串口。请先退出串口监视器和转接程序。',true);}
+ finally{el('connect').disabled=false;}
+};
+el('start').onclick=()=>action('CAL START');
+el('stop').onclick=()=>action('CAL STOP');
+el('reference').onsubmit=e=>{
+ e.preventDefault();
+ if(info?.phase!=='ready'||el('temp').value==='')return;
+ const extra=info.home>0&&info.mode!==info.home;
+ const t=Math.round(el('temp').valueAsNumber*10);
+ const h=el('rh').disabled||el('rh').value===''?'-':Math.round(el('rh').valueAsNumber*10);
+ action('CAL '+(extra?'MODE':'BASE')+' '+t+' '+h);
+};
+</script>
+</html>
