@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
     paths:
+      - 'AIRNODE.md'
+      - 'CALIBRATION.md'
+      - 'tools/calibrate.html'
       - 'air_desk/lib/**'
       - 'air_desk/macos/**'
       - 'air_desk/pubspec.*'

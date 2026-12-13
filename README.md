@@ -12,9 +12,11 @@
 | --- | --- |
 | AirDesk-0.7.0-Windows-x64-Setup.exe | Windows 10/11 x64 当前用户安装包 |
 | AirDesk-Windows-x64.zip | Windows 免安装版，完整解压后运行 AirDesk.exe |
-| AirDesk-macOS.dmg | macOS 安装镜像，打开后将应用拖入 Applications。构建状态见 [Actions](https://github.com/QG-gandaofu/AirDesk/actions) |
+| AirDesk-macOS.dmg | Intel 与 Apple Silicon 通用安装镜像，打开后将应用拖入 Applications。构建状态见 [Actions](https://github.com/QG-gandaofu/AirDesk/actions) |
 | AirNode-0.6-ESP32.zip | ESP32 应用、刷写检查脚本与校准网页。已经在用 0.6 的主板无需再刷 |
 | SHA256SUMS.txt | 校验下载的发布文件 |
+
+[固件接线与首次刷写](#刷写与恢复) · [托盘与提醒选项](air_desk/README.md#托盘和超限提醒)
 
 桌面安装包不会刷写设备。打开应用后选择蓝牙并允许蓝牙访问。只有本项目的主板固件会发送对应的 BLE 数据，原厂或 ESPHome 固件不能直接配合使用。
 
@@ -41,7 +43,7 @@ SDA 和 SCL 上拉只能接 3.3 V。GPIO5 是启动绑带脚，上电时保持�
 2. 确认普通 ESP32、4 MiB、Secure Boot 和 Flash Encryption 均未启用。经典 ESP32 可用 espefuse 的只读 summary 核查 ABS_DONE_0、ABS_DONE_1 及 FLASH_CRYPT_CNT。无法确认时停止。读两份完整备份，妥善离线保管，**不要上传**。
 
 ```sh
-python -m pip install "esptool==4.9.0"
+python -m pip install "esptool==4.9.0" PyYAML
 python -m esptool --chip esp32 --port COM4 --before no_reset --after no_reset flash_id
 python -m espefuse --chip esp32 --port COM4 --before no_reset summary
 python -m esptool --chip esp32 --port COM4 --before no_reset --after no_reset read_flash 0 0x400000 stock-a.bin
@@ -50,7 +52,7 @@ python check_layout.py stock-a.bin stock-b.bin air-node.app.bin
 ```
 
 3. 仅在两份备份逐字节相同、脚本报告 PASS 且安全状态已确认时继续。脚本离线检查分区表、启动记录、预留区与发布镜像摘要，提取 rollback-app.bin 供恢复。脚本只覆盖本项目测试过的原厂布局。已有其他固件、末尾设置区非空或检测不匹配时请人工核实，勿强行套用命令。
-4. 写入唯一的应用镜像并验证。保留原厂引导、分区表、NVS 和另一镜像。0.6 应用 695,968 字节，覆盖 170 个扇区，末地址 0xB9FFF。
+4. 写入唯一的应用镜像并验证。保留原厂引导、分区表、NVS 和另一镜像。0.6 应用 694,736 字节，覆盖 170 个扇区，末地址 0xB9FFF。
 
 ```sh
 python -m esptool --chip esp32 --port COM4 --before no_reset --after no_reset write_flash 0x10000 air-node.app.bin

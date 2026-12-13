@@ -1,4 +1,4 @@
-# 清气 AirDesk 0.6.1 · Flutter 桌面版
+# 清气 AirDesk 0.7.0 · Flutter 桌面版
 
 固件 0.6 可通过 [本地串口网页](../tools/calibrate.html) 校准温湿度。AirDesk 显示和记录主板修正后的读数。
 
@@ -10,7 +10,14 @@
 
 - 蓝牙仅适用于已启用 BLE 广播的设备，无需配对。请允许系统蓝牙权限。附近的人也能读取广播数据。
 - MQTT 仅适用于已配置 Broker 的联网版。在 AirDesk 中填写 Broker 的局域网 IPv4、端口和订阅账号。默认订阅 airdesk/+/state，记住设备后会使用对应主题。密码仅保留在当前进程中。只支持可信局域网内的 MQTT 3.1.1 明文连接。
-- Windows 版已通过真机 BLE 和 SQLite 内存记录测试。macOS 尚待实机编译。完整项目中的 RADIO.md 记录了广播帧格式、旧版 MQTT 帧示例和测试方式。
+- Windows 版已通过真机 BLE 和 SQLite 内存记录测试。macOS 已在 GitHub Actions 构建 Intel 与 Apple Silicon 通用包，未验证 Mac 实机收包。完整项目中的 RADIO.md 记录了广播帧格式、旧版 MQTT 帧示例和测试方式。
+
+## 托盘和超限提醒
+
+- Windows 关闭窗口后留在托盘，单击图标恢复，右键可切换免打扰或退出。macOS 从菜单栏「清气」操作。窗口隐藏时继续记录，电脑休眠或应用退出时不记录。
+- 右上角「连接与偏好」可设置每项阈值。黄色屏幕边框、系统通知和提示音可任意组合。默认只开声音，旧版保留声音设置。黄色边框显示在应用所在屏幕约 5 秒，不抢焦点。通知受操作系统权限和专注模式限制。
+- 连续两条有效读数达到阈值时提醒一次，恢复后再次超限可再次提醒。免打扰会停用以上三种外部提醒，保留主界面标记和历史。退出免打扰不会补发此前提醒。
+- 升级或卸载前请从托盘选择「退出」。Windows 安装包与便携版共用历史目录，不要同时运行两版。
 
 ## 使用
 
@@ -35,7 +42,7 @@ flutter run -d macos
 flutter build macos --release
 ```
 
-macOS 输出为 build/macos/Build/Products/Release/airdesk.app，使用蓝牙时请允许蓝牙访问。工程已配置网络和用户所选文件读写权限，未在 Mac 实机编译、签名或公证。只有旧版局域网来源需要本地网络权限。
+macOS 输出为 build/macos/Build/Products/Release/airdesk.app，使用蓝牙时请允许蓝牙访问。工程已配置网络和用户所选文件读写权限，仅作本地临时签名，未使用 Developer ID 或公证。只有旧版局域网来源需要本地网络权限。
 
 Windows 对应命令为 `flutter run -d windows` 和 `flutter build windows --release`。完整复制 build/windows/x64/runner/Release，目标机器需安装 Visual C++ x64 运行库或随应用提供对应的可再发行 DLL。
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import struct
 import zlib
 
-APP_SHA = '5d8520e2826fcc494d0ce39e108078b6cafc49d6cac43b15b11009984df19478'
+APP_SHA = '9801de6afface7e66fc4c25396684d43a600959b8f8f80049c30af86a92b4b91'
 FLASH = 0x400000
 START, END = 0x10000, 0xBA000
 
@@ -19,7 +19,7 @@ def require(ok, reason):
 
 def check(a, b, app):
     require(len(a) == FLASH and a == b, "two identical 4 MiB backups required")
-    require(len(app) == 695968 and hashlib.sha256(app).hexdigest() == APP_SHA,
+    require(len(app) == 694736 and hashlib.sha256(app).hexdigest() == APP_SHA,
             "not the released AirNode 0.6 app")
     table = a[0x8000:0x9000]
     expected = [(1, 2, 0x9000, 0x4000), (1, 0, 0xd000, 0x2000),

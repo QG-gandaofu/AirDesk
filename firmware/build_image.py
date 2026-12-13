@@ -15,6 +15,11 @@ if cache.exists():
 tools = Path(env.get("RUSTUP_HOME", Path.home()/".rustup")) / "toolchains/esp/xtensa-esp-elf/bin"
 if tools.exists():
     env["PATH"] = str(tools) + os.pathsep + env["PATH"]
+# Keep local user and workspace paths out of embedded panic messages.
+flags = ["-C", "link-arg=-Wl,-Tlinkall.x", "-C", "link-arg=-nostartfiles"]
+for root, label in [(fw.parent, "/airdesk"), (Path.home(), "/builder")]:
+    flags.append(f"--remap-path-prefix={root}={label}")
+env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
 image = fw / "air-node.app.bin"
 cmd = ["cargo", "+esp", "espflash", "save-image", "--release", "--locked",
        "--chip", "esp32", "--flash-mode", "dio", "--flash-size", "4mb", "--flash-freq", "40mhz"]
