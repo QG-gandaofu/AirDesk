@@ -201,7 +201,24 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('蓝牙'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('黄色屏幕边框'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('黄色屏幕边框'));
+      await tester.tap(find.text('系统通知'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('免打扰'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, '系统通知'))
+            .onSelected,
+        isNull,
+      );
+      await tester.tap(find.text('免打扰'));
+      await tester.pumpAndSettle();
       await snapshot('AirDesk-BLE');
+      await tester.ensureVisible(find.text('MQTT'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('MQTT'));
       await tester.pumpAndSettle();
       await snapshot('AirDesk-MQTT');
@@ -220,6 +237,7 @@ void main() {
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
       expect(m.prefs.theme, 'dark');
+      expect(m.prefs.border && m.prefs.popup && !m.prefs.quiet, isTrue);
       m.accept(latest, 'BLE');
       await tester.pumpAndSettle();
       await tester.tap(find.text('30 分钟'));

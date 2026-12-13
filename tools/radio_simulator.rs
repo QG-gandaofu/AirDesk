@@ -44,5 +44,7 @@ fn main() {
             .write_all(&mqtt::state(id, sec, &sample).unwrap())
             .unwrap();
     }
+    // Allow the loopback broker to consume the final QoS 0 payload before the will.
+    std::thread::sleep(Duration::from_millis(300));
     // Drop TCP without MQTT DISCONNECT, so that the broker must send our Will.
 }

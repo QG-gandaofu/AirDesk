@@ -105,6 +105,61 @@ void main() {
       messenger.setMockMethodCallHandler(channel, null);
     },
   );
+  testWidgets('Alert channels, quiet mode, persistence and rearming', (
+    tester,
+  ) async {
+    final messages = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(desktop, (call) async {
+      messages.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(desktop, null));
+    final prefs = Preferences.from({'sound': false});
+    expect([prefs.quiet, prefs.popup, prefs.border], [false, false, false]);
+    prefs
+      ..popup = true
+      ..border = true
+      ..sound = true;
+    var beeps = 0;
+    alert(prefs, 'CO₂', play: () => beeps++);
+    prefs.quiet = true;
+    final saved = Preferences.from(prefs.toJson());
+    expect(
+      [saved.sound, saved.quiet, saved.popup, saved.border],
+      [true, true, true, true],
+    );
+    alert(saved, 'CO₂', play: () => beeps++);
+    await tester.pump();
+    expect(beeps, 1);
+    expect(messages, ['border', 'notify']);
+    messages.clear();
+    final m = Monitor(Archive(sqlite3.openInMemory()));
+    m.prefs
+      ..sound = false
+      ..popup = true;
+    void feed(int t, int co2) => m.accept(
+      Sample('DEAD42EF', '2105', t, t, [co2, 1, 2, 3, 21, 50]),
+      'BLE',
+    );
+    feed(10, 1200);
+    feed(15, 1200);
+    feed(20, 1200);
+    expect(messages, ['notify']);
+    feed(25, 800);
+    feed(30, 1200);
+    feed(35, 1200);
+    expect(messages, ['notify', 'notify']);
+    m.prefs.quiet = true;
+    feed(40, 800);
+    feed(45, 1200);
+    feed(50, 1200);
+    await tester.pump();
+    expect(messages, ['notify', 'notify']);
+    expect(m.alarm.active, {0});
+    expect(m.archive.series('DEAD42EF', 0, 0, 50).length, 9);
+    m.dispose();
+  });
   testWidgets('Connection selector on narrow desktop', (tester) async {
     final view = tester.view
       ..devicePixelRatio = 1
